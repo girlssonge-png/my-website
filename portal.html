@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Portal - Headmaster Approval</title>
+<style>
+body {font-family:'Segoe UI', Tahoma, Geneva, Verdana,sans-serif; margin:0; padding:0; background: linear-gradient(120deg,#f6d365,#fda085); color:#333;}
+.container{max-width:1100px;margin:auto;padding:20px;}
+h2,h3{text-align:center;color:#2c3e50;}
+input, select{margin:5px 0;width:100%;padding:10px;border-radius:8px;border:none;box-shadow:0 0 5px rgba(0,0,0,0.1);}
+button{margin-top:10px;padding:10px 20px;border:none;border-radius:8px;background:#2980b9;color:white;font-weight:bold;cursor:pointer;transition:0.3s;}
+button:hover{background:#3498db;transform:scale(1.05);}
+.lesson, .teacher-card{border-radius:10px;padding:15px;margin:10px 0;background:#ffffffcc;box-shadow:0 4px 6px rgba(0,0,0,0.1);transition:0.3s;}
+.lesson:hover, .teacher-card:hover{box-shadow:0 8px 15px rgba(0,0,0,0.2);}
+.approved{border-left:5px solid #f1c40f;}
+.pending{border-left:5px solid #e74c3c;}
+.taught{border-left:5px solid #2ecc71;}
+.teacher-card{display:flex;align-items:center;flex-wrap:wrap;}
+.teacher-card img{width:70px;height:70px;border-radius:50%;margin-right:15px;border:2px solid #2980b9;}
+.teacher-info{flex:1;line-height:1.3;}
+#dashboard-content canvas{width:100% !important;margin-top:20px;border-radius:10px;}
+#login-section{max-width:400px;margin:50px auto;padding:30px;background:#ffffffcc;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.2);}
+@media(max-width:768px){.teacher-card{flex-direction:column;align-items:flex-start;}.teacher-card img{margin-bottom:10px;}}
+#clock{font-weight:bold;font-size:18px;margin-bottom:10px;text-align:center;}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- LOGIN -->
+<div id="login-section">
+  <h2>Login</h2>
+  <form id="loginForm">
+    <input type="text" id="username" placeholder="Username" required>
+    <input type="password" id="password" placeholder="Password" required>
+    <button type="submit">Login</button>
+  </form>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard-section" style="display:none;">
+  <h2 id="dashboard-title"></h2>
+  <div id="clock"></div>
+  <div id="dashboard-content"></div>
+  <button id="logoutBtn">Logout</button>
+</div>
+
+<script>
+// ===== DATA =====
+const loginSection = document.getElementById('login-section');
+const dashboardSection = document.getElementById('dashboard-section');
+const dashboardTitle = document.getElementById('dashboard-title');
+const dashboardContent = document.getElementById('dashboard-content');
+const logoutBtn = document.getElementById('logoutBtn');
+let currentUser = null; let inClassroom=false;
+const schoolLat=-6.7924; const schoolLon=39.2083;
+const subjectColors={'History':'#f39c12','Civics':'#8e44ad','Physics':'#3498db','Chemistry':'#e74c3c','Biology':'#27ae60','Mathematics':'#2ecc71','English':'#d35400','ICT':'#16a085'};
+const users=[
+{id:1,username:'headmaster',password:'master123',role:'headmaster',photo:'https://i.ibb.co/ZYW3VTp/headmaster.png',online:false,fingerprintVerified:false},
+{id:2,username:'history_teacher',password:'1234',role:'teacher',subject:'History',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher1.png',online:false,fingerprintVerified:false},
+{id:3,username:'civics_teacher',password:'1234',role:'teacher',subject:'Civics',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher2.png',online:false,fingerprintVerified:false},
+{id:4,username:'physics_teacher',password:'1234',role:'teacher',subject:'Physics',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher3.png',online:false,fingerprintVerified:false},
+{id:5,username:'chemistry_teacher',password:'1234',role:'teacher',subject:'Chemistry',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher4.png',online:false,fingerprintVerified:false},
+{id:6,username:'biology_teacher',password:'1234',role:'teacher',subject:'Biology',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher5.png',online:false,fingerprintVerified:false},
+{id:7,username:'math_teacher',password:'1234',role:'teacher',subject:'Mathematics',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher6.png',online:false,fingerprintVerified:false},
+{id:8,username:'english_teacher',password:'1234',role:'teacher',subject:'English',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher7.png',online:false,fingerprintVerified:false},
+{id:9,username:'ict_teacher',password:'1234',role:'teacher',subject:'ICT',lastLogin:null,photo:'https://i.ibb.co/2k8pQhg/teacher8.png',online:false,fingerprintVerified:false}
+];
+let lessons=[];
+
+// ===== LOGIN =====
+document.getElementById('loginForm').addEventListener('submit',e=>{
+e.preventDefault();
+const username=document.getElementById('username').value.toLowerCase().trim();
+const password=document.getElementById('password').value;
+const user=users.find(u=>u.username.toLowerCase()===username && u.password===password);
+if(!user){alert('Invalid username or password');return;}
+currentUser=user;
+if(user.role==='teacher'){user.lastLogin=new Date().toLocaleString();user.online=true;}
+showDashboard(); startClock();
+});
+
+// ===== DASHBOARD =====
+function showDashboard(){
+loginSection.style.display='none';
+dashboardSection.style.display='block';
+dashboardTitle.innerText=currentUser.role.toUpperCase()+' DASHBOARD';
+dashboardContent.innerHTML='';
+
+if(currentUser.role==='headmaster'){
+dashboardContent.innerHTML=`
+<h3>Teacher Submissions & Attendance</h3><div id="submissions"></div>
+<h3>Analytics</h3>
+<canvas id="subjectChart" width="600" height="300"></canvas>
+<canvas id="statusChart" width="600" height="200"></canvas>
+<canvas id="teacherChart" width="600" height="200"></canvas>
+<button onclick="changePassword()">Change Headmaster Password</button>
+`;
+loadSubmissions(); drawAnalytics();
+}else if(currentUser.role==='teacher'){
+dashboardContent.innerHTML=`
+<h3>Your Profile</h3>
+<div class="teacher-card">
+<img src="${currentUser.photo}" alt="Profile">
+<div class="teacher-info">
+<strong>${currentUser.username}</strong><br>
+Subject: ${currentUser.subject}<br>
+Last Login: ${currentUser.lastLogin || 'N/A'}<br>
+Status: <span style="color:green;">● Online</span>
+</div>
+</div>
+<h3>Classroom Check-in</h3>
+<button onclick="checkInClassroom()">Check-in Classroom</button>
+<h3>Current Lessons</h3>
+<form id="lessonForm">
+<input type="text" name="title" placeholder="Lesson Title" required>
+<button type="submit">Submit Lesson</button>
+</form>
+<button onclick="verifyFingerprint()">Mark Taught with Fingerprint</button>
+<div id="teacher-lessons"></div>
+`;
+document.getElementById('lessonForm').addEventListener('submit',e=>{
+e.preventDefault();
+lessons.push({id:lessons.length+1,title:e.target.title.value,subject:currentUser.subject,teacher_id:currentUser.id,teacher_name:currentUser.username,status:'pending',taught:false,taughtTime:null});
+e.target.reset(); loadTeacherLessons();
+});
+loadTeacherLessons();
+}
+}
+
+// ===== TEACHER LESSONS =====
+function loadTeacherLessons(){
+const container=document.getElementById('teacher-lessons');
+container.innerHTML = lessons.filter(l=>l.teacher_id===currentUser.id).map(l=>{
+const color=subjectColors[l.subject]||'#7f8c8d';
+let cls=l.status==='pending'?'pending':l.taught?'taught':'approved';
+return `<div class="lesson ${cls}" style="border-left:5px solid ${color}">
+<strong>${l.title}</strong> (${l.subject})<br>
+Status: ${l.status}<br>
+${l.status==='approved' && !l.taught?`<button onclick="markDone(${l.id})">Mark as Taught</button>`:''}
+${l.taught?`✔ Taught at: ${l.taughtTime}`:''}
+</div>`;
+}).join('');
+}
+
+// ===== HEADMASTER SUBMISSIONS =====
+function loadSubmissions(){
+const container=document.getElementById('submissions');
+container.innerHTML=lessons.map(l=>{
+const color=subjectColors[l.subject]||'#7f8c8d';
+const teacherObj=users.find(u=>u.id===l.teacher_id);
+let cls=l.status==='pending'?'pending':l.taught?'taught':'approved';
+const statusDot=teacherObj.online?'<span style="color:green;">● Online</span>':'<span style="color:gray;">● Offline</span>';
+return `<div class="lesson ${cls}" style="border-left:5px solid ${color}">
+<div class="teacher-card">
+<img src="${teacherObj.photo}" alt="Profile">
+<div class="teacher-info">
+<strong>${l.title}</strong> (${l.subject})<br>
+Teacher: ${teacherObj.username} ${statusDot}<br>
+Fingerprint: ${teacherObj.fingerprintVerified?'✅ Verified':'❌ Not Verified'}<br>
+Last Login: ${teacherObj?.lastLogin||'N/A'}<br>
+Status: ${l.status}<br>
+${l.taught?`✔ Taught at: ${l.taughtTime}`:`❌ Not taught yet`}
+${l.status==='pending'?`<button onclick="approveLesson(${l.id})">Approve</button>`:''}
+</div>
+</div></div>`;
+}).join('');
+}
+
+// ===== FUNCTIONS =====
+function approveLesson(id){lessons.find(l=>l.id===id).status='approved'; loadSubmissions(); drawAnalytics();}
+function markDone(id){
+  const lesson = lessons.find(l => l.id === id);
+  if(!lesson){alert('Lesson not found!'); return;}
+  if(lesson.status !== 'approved'){alert('❌ Headmaster has not approved this lesson yet. You cannot mark it as taught.'); return;}
+  if(!inClassroom){alert('❌ You must be at school to mark this lesson as taught.'); return;}
+  const success = Math.random() < 0.95;
+  if(success){lesson.taught=true; lesson.taughtTime=new Date().toLocaleString(); currentUser.fingerprintVerified=true; loadTeacherLessons(); alert('✅ Lesson marked as taught with fingerprint!'); if(currentUser.role==='headmaster') loadSubmissions(); drawAnalytics();}
+  else{alert('❌ Fingerprint scan failed! Try again.');}
+}
+function getDistanceFromLatLonInMeters(lat1, lon1, lat2, lon2){const R=6371000; const dLat=(lat2-lat1)*Math.PI/180; const dLon=(lon2-lon1)*Math.PI/180; const a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2; const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)); return R*c;}
+function checkInClassroom(){if(!navigator.geolocation){alert('Geolocation not supported');return;} navigator.geolocation.getCurrentPosition(pos=>{const lat=pos.coords.latitude;const lon=pos.coords.longitude;const distance=getDistanceFromLatLonInMeters(lat,lon,schoolLat,schoolLon); if(distance<=50){inClassroom=true;alert('Checked in at school! You can now mark lessons with fingerprint.');}else{alert('You are not at school. Distance: '+Math.round(distance)+'m.');}},err=>{alert('Enable location access.');});}
+function verifyFingerprint(){if(!inClassroom){alert('Must be at school!'); return;} const success=Math.random()<0.95; if(success){currentUser.fingerprintVerified=true; lessons.filter(l=>l.teacher_id===currentUser.id && l.status==='approved' && !l.taught).forEach(l=>{l.taught=true;l.taughtTime=new Date().toLocaleString();}); loadTeacherLessons(); alert('✅ Fingerprint verified! Lessons marked as taught.');}else{alert('❌ Fingerprint scan failed! Try again.');}}
+logoutBtn.addEventListener('click',()=>{if(currentUser?.role==='teacher')currentUser.online=false; currentUser=null; inClassroom=false; dashboardSection.style.display='none'; loginSection.style.display='block';});
+function changePassword(){const newPass=prompt('Enter new headmaster password:');if(newPass){currentUser.password=newPass;alert('Password updated!');}}
+
+// ===== ANALYTICS =====
+function drawAnalytics(){
+const subjectCounts={}; lessons.forEach(l=>{subjectCounts[l.subject]=(subjectCounts[l.subject]||0)+1;});
+const ctx1=document.getElementById('subjectChart').getContext('2d'); ctx1.clearRect(0,0,600,300); let x=50;
+for(let subj in subjectCounts){const h=subjectCounts[subj]*20; ctx1.fillStyle=subjectColors[subj]||'#7f8c8d'; ctx1.fillRect(x,300-50-h,40,h); ctx1.fillStyle='black'; ctx1.fillText(subj,x,300-30); ctx1.fillText(subjectCounts[subj],x+10,300-60-h); x+=60;}
+const statusCounts={pending:0,approved:0,taught:0}; lessons.forEach(l=>{if(l.status==='pending') statusCounts.pending++; else if(l.status==='approved' && !l.taught) statusCounts.approved++; else if(l.taught) statusCounts.taught++;});
+const ctx2=document.getElementById('statusChart').getContext('2d'); ctx2.clearRect(0,0,600,200); const colors={pending:'#e84118',approved:'#fbc531',taught:'#44bd32'}; let barX=50; for(let status in statusCounts){const h=statusCounts[status]*20; ctx2.fillStyle=colors[status]; ctx2.fillRect(barX,200-50-h,60,h); ctx2.fillStyle='black'; ctx2.fillText(status+' ('+statusCounts[status]+')',barX,200-30); barX+=100;}
+const ctx3=document.getElementById('teacherChart').getContext('2d'); ctx3.clearRect(0,0,600,200); let act=0,inact=0; users.filter(u=>u.role==='teacher').forEach(u=>{const hasLesson=lessons.some(l=>l.teacher_id===u.id && l.taught); if(u.online && hasLesson) act++; else inact++;}); ctx3.fillStyle='#44bd32'; ctx3.fillRect(100,200-50-act*20,60,act*20); ctx3.fillStyle='#e84118'; ctx3.fillRect(200,200-50-inact*20,60,inact*20); ctx3.fillStyle='black'; ctx3.fillText('Active ('+act+')',100,200-30); ctx3.fillText('Inactive ('+inact+')',200,200-30);}
+  
+// ===== CLOCK =====
+function startClock(){const clockDiv=document.getElementById('clock');setInterval(()=>{const now=new Date();clockDiv.innerText=now.toLocaleString();},1000);}
+</script>
+</div>
+</body>
+</html>
